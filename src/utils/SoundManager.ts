@@ -1,19 +1,31 @@
-import { Audio } from 'expo-av';
 import { SoundName } from '../constants/types';
 
-// Generate simple beep sounds programmatically isn't directly possible with expo-av,
-// so we'll use silence as placeholder and rely on haptics for feedback.
-// In production, replace these with actual .wav files.
+// Use require() inside try/catch so the app doesn't crash if the native
+// module (ExponentAV) isn't available in the current runtime (e.g. Expo Go
+// on certain devices or SDK mismatches).
+let Audio: any = null;
+try {
+  Audio = require('expo-av').Audio;
+} catch {
+  // expo-av native module not available — sound will be silently disabled
+}
 
 class SoundManagerClass {
-  private sounds: Map<SoundName, Audio.Sound> = new Map();
+  private sounds: Map<string, any> = new Map();
   private enabled: boolean = true;
+  private available: boolean = false;
 
   async initialize() {
-    await Audio.setAudioModeAsync({
-      playsInSilentModeIOS: true,
-      staysActiveInBackground: false,
-    });
+    if (!Audio) return;
+    try {
+      await Audio.setAudioModeAsync({
+        playsInSilentModeIOS: true,
+        staysActiveInBackground: false,
+      });
+      this.available = true;
+    } catch {
+      this.available = false;
+    }
   }
 
   setEnabled(enabled: boolean) {
@@ -21,16 +33,12 @@ class SoundManagerClass {
   }
 
   async play(name: SoundName) {
-    if (!this.enabled) return;
-    // Programmatic sound generation using expo-av
-    // Since we can't generate waveforms directly, we use short system-compatible approach
+    if (!this.enabled || !this.available) return;
     try {
       const { sound } = await Audio.Sound.createAsync(
         { uri: '' }, // placeholder - no actual audio file
         { shouldPlay: false }
       );
-      // In a real app, you'd load actual sound files here
-      // For now, haptics provide the feedback
       await sound.unloadAsync();
     } catch {
       // Silent fallback - haptics provide the feedback
